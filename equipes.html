@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Registro de Equipes — Vigilância e Controle de Santos</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="min-h-screen flex flex-col bg-slate-100 text-slate-900">
+  <header class="bg-teal-900 text-white shadow-md">
+    <div class="max-w-3xl mx-auto px-4 py-4 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-teal-600 text-white font-extrabold flex items-center justify-center text-sm">EQ</div>
+        <div>
+          <p class="text-[11px] uppercase tracking-wider text-teal-200 font-bold">CCZV • SMS Santos</p>
+          <h1 class="text-base sm:text-lg font-extrabold leading-tight">Cadastro e Gestão de Equipes (ACs)</h1>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <a href="boleta-vigilancia-santos-download.html" class="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition">← Ir para Boleta</a>
+        <a href="admin.html" class="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold transition">ADM</a>
+      </div>
+    </div>
+  </header>
+  <main class="max-w-3xl w-full mx-auto px-4 py-5 space-y-5 flex-1">
+    <div id="equipeAlert" class="hidden px-4 py-3 rounded-2xl text-xs font-bold border" role="status"></div>
+    <section class="bg-white rounded-3xl p-5 border border-slate-200 shadow-xs space-y-4">
+      <h2 class="text-base font-extrabold text-slate-900">Registrar Nova Equipe</h2>
+      <form id="formEquipe" class="space-y-3.5">
+        <div>
+          <label for="eqNome" class="block text-xs font-bold uppercase text-slate-700 mb-1.5">Nome / Identificação da Equipe *</label>
+          <input type="text" id="eqNome" required placeholder="Ex.: Equipe Alfa • Zona Leste" class="w-full px-3.5 py-3 rounded-xl border-2 border-slate-200 bg-slate-50 text-sm font-semibold" />
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div>
+            <label for="eqArea" class="block text-xs font-bold uppercase text-slate-700 mb-1.5">Área / Setor</label>
+            <input type="text" id="eqArea" placeholder="Ex.: Área 02" class="w-full px-3.5 py-3 rounded-xl border-2 border-slate-200 bg-slate-50 text-sm font-semibold" />
+          </div>
+          <div>
+            <label for="eqSupervisor" class="block text-xs font-bold uppercase text-slate-700 mb-1.5">Supervisor(a)</label>
+            <input type="text" id="eqSupervisor" placeholder="Nome do supervisor" class="w-full px-3.5 py-3 rounded-xl border-2 border-slate-200 bg-slate-50 text-sm font-semibold" />
+          </div>
+        </div>
+        <div>
+          <label for="eqAgentes" class="block text-xs font-bold uppercase text-slate-700 mb-1.5">Agentes (ACs)</label>
+          <textarea id="eqAgentes" rows="3" placeholder="Ex.: João Silva, Maria Souza..." class="w-full px-3.5 py-3 rounded-xl border-2 border-slate-200 bg-slate-50 text-sm font-medium"></textarea>
+        </div>
+        <button type="submit" class="w-full py-3.5 px-4 rounded-2xl bg-teal-700 hover:bg-teal-800 text-white font-extrabold text-sm shadow-md transition">Salvar Equipe ✓</button>
+      </form>
+    </section>
+    <section class="bg-white rounded-3xl p-5 border border-slate-200 shadow-xs space-y-3">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+        <h2 class="text-base font-extrabold text-slate-900">Equipes Cadastradas</h2>
+        <span id="equipesTotalBadge" class="px-2.5 py-1 rounded-full bg-teal-100 text-teal-900 text-xs font-extrabold">0 equipes</span>
+      </div>
+      <div id="equipesListContainer" class="space-y-2.5"></div>
+    </section>
+  </main>
+  <script src="supabase-config.js"></script>
+  <script src="database/db-client.js"></script>
+  <script>
+    const EQUIPES_STORAGE_KEY = 'equipes_vigilancia_santos_v1';
+    let cloudEquipes = [];
+    function esc(s) { return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+    function getLocal() { try { return JSON.parse(localStorage.getItem(EQUIPES_STORAGE_KEY) || '[]'); } catch(e) { return []; } }
+    function getMerged() {
+      const seen = new Set(); const list = [];
+      const apagadas = new Set((window.BoletaDB?.fila() || []).filter(o => o.tipo === 'equipe_del').map(o => o.id));
+      [...cloudEquipes, ...getLocal()].filter(eq => !apagadas.has(eq.id)).forEach(eq => {
+        const k = String(eq.nome || '').trim().toLowerCase();
+        if (k && !seen.has(k)) { seen.add(k); list.push(eq); }
+      });
+      return list;
+    }
+    function render() {
+      const list = getMerged();
+      document.getElementById('equipesTotalBadge').textContent = list.length + ' equipe(s)';
+      const c = document.getElementById('equipesListContainer');
+      c.innerHTML = list.length ? list.map((eq, i) => '<div class="p-4 rounded-2xl border border-slate-200 bg-slate-50 flex justify-between items-start gap-3"><div><p class="text-sm font-extrabold">' + esc(eq.nome) + '</p><p class="text-xs text-slate-600">Área: ' + esc(eq.area || '—') + ' • Sup: ' + esc(eq.supervisor || '—') + '</p><p class="text-xs text-slate-500">ACs: ' + esc(eq.agentes || '—') + '</p></div><button type="button" data-del="' + i + '" class="px-3 py-1.5 rounded-xl bg-red-50 text-red-700 border border-red-200 text-xs font-bold">Excluir</button></div>').join('') : '<p class="text-xs text-slate-500 text-center py-4">Nenhuma equipe cadastrada.</p>';
+      c.querySelectorAll('[data-del]').forEach(btn => btn.addEventListener('click', () => {
+        const t = list[Number(btn.getAttribute('data-del'))];
+        if (!confirm('Excluir a equipe ' + t.nome + '?')) return;
+        const ids = new Set([...cloudEquipes, ...getLocal()].filter(x => x.nome === t.nome).map(x => x.id));
+        ids.forEach(id => window.BoletaDB?.enfileirar('equipe_del', id));
+        localStorage.setItem(EQUIPES_STORAGE_KEY, JSON.stringify(getLocal().filter(x => x.nome !== t.nome)));
+        cloudEquipes = cloudEquipes.filter(x => x.nome !== t.nome);
+        render();
+      }));
+    }
+    document.addEventListener('DOMContentLoaded', () => {
+      render();
+      if (window.BoletaDB?.configurado()) window.BoletaDB.buscarEquipes().then(l => { cloudEquipes = l; render(); });
+      document.getElementById('formEquipe').addEventListener('submit', async e => {
+        e.preventDefault();
+        const nova = { id: 'eq_' + Date.now(), nome: document.getElementById('eqNome').value.trim(), area: document.getElementById('eqArea').value.trim(), supervisor: document.getElementById('eqSupervisor').value.trim(), agentes: document.getElementById('eqAgentes').value.trim(), ativa: true };
+        localStorage.setItem(EQUIPES_STORAGE_KEY, JSON.stringify([nova, ...getLocal()]));
+        window.BoletaDB?.enfileirar('equipe', nova.id, nova);
+        e.target.reset();
+        render();
+      });
+    });
+  </script>
+</body>
+</html>
